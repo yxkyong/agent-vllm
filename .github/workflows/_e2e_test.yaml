@@ -826,6 +826,10 @@ jobs:
       - name: Uninstall triton-ascend on 310P
         run: |
           uv pip uninstall -y triton-ascend triton || true
+          python3 -c "import site; print('\n'.join(site.getsitepackages()))" | while IFS= read -r root; do
+            [ -d "$root" ] || continue
+            find "$root" -maxdepth 1 \( -name 'triton' -o -name 'triton-*' -o -name 'triton_*' \) -exec rm -rf {} +
+          done
 
       - name: Run vllm-project/vllm-ascend test
         if: ${{ inputs.contains_310 }}
@@ -937,6 +941,10 @@ jobs:
       - name: Uninstall triton-ascend on 310P
         run: |
           uv pip uninstall -y triton-ascend triton || true
+          python3 -c "import site; print('\n'.join(site.getsitepackages()))" | while IFS= read -r root; do
+            [ -d "$root" ] || continue
+            find "$root" -maxdepth 1 \( -name 'triton' -o -name 'triton-*' -o -name 'triton_*' \) -exec rm -rf {} +
+          done
 
       - name: Run vllm-project/vllm-ascend test
         env:
