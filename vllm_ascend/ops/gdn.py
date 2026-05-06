@@ -170,9 +170,9 @@ def update_conv1d_graph_params(
                 q_per_seq,
             ) = param
 
-            new_query_start_loc = ()
-            new_cache_indices = ()
-            new_num_accepted = ()
+            new_query_start_loc: tuple[int, ...] = ()
+            new_cache_indices: tuple[int, ...] = ()
+            new_num_accepted: tuple[int, ...] = ()
 
             if run_mode == 1 and attn_metadata is not None:
                 # get gdn metadata by captured layer_prefix
