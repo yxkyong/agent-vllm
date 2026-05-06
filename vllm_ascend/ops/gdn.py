@@ -26,16 +26,16 @@ from vllm.v1.attention.backend import AttentionMetadata  # type: ignore
 from vllm.v1.attention.backends.gdn_attn import GDNAttentionMetadata
 from vllm.v1.attention.backends.utils import PAD_SLOT_ID
 
+from vllm_ascend.ascend_forward_context import _EXTRA_CTX
 from vllm_ascend.attention.utils import maybe_save_kv_layer_to_connector
-from vllm_ascend.ops.triton.fla.chunk import chunk_gated_delta_rule
-from vllm_ascend.ops.triton.fla.fused_qkvzba_split_reshape import fused_qkvzba_split_reshape_cat
-from vllm_ascend.ops.triton.fla.utils import clear_ssm_states
-from vllm_ascend.ops.triton.fused_gdn_gating import fused_gdn_gating_patch
 from vllm_ascend.compilation.acl_graph import (
     get_draft_graph_params,
     get_graph_params,
 )
-from vllm_ascend.ascend_forward_context import _EXTRA_CTX
+from vllm_ascend.ops.triton.fla.chunk import chunk_gated_delta_rule
+from vllm_ascend.ops.triton.fla.fused_qkvzba_split_reshape import fused_qkvzba_split_reshape_cat
+from vllm_ascend.ops.triton.fla.utils import clear_ssm_states
+from vllm_ascend.ops.triton.fused_gdn_gating import fused_gdn_gating_patch
 from vllm_ascend.utils import weak_ref_tensors
 
 
@@ -50,14 +50,15 @@ def _require_non_spec_prefill_fallback_meta(attn_metadata, field_name: str, sub_
     fallback_meta = getattr(attn_metadata, field_name, None)
     if fallback_meta is None:
         raise RuntimeError(
-            f"Expected attn_metadata.{field_name}.{sub_field_name} for patched GDN non-spec prefill path."
+                f"Expected attn_metadata.{field_name}.{sub_field_name} for patched GDN non-spec prefill path."
         )
     return fallback_meta
 
 
 def get_non_spec_causal_conv1d_host_args(attn_metadata) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-    fallback_meta = _require_non_spec_prefill_fallback_meta(attn_metadata, "non_spec_prefill_fallback_meta",
-                                                            "causal_conv1d")
+    fallback_meta = _require_non_spec_prefill_fallback_meta(
+        attn_metadata, "non_spec_prefill_fallback_meta", "causal_conv1d"
+    )
     causal_conv1d_meta = fallback_meta.causal_conv1d
     return (
         to_int64_tuple(causal_conv1d_meta.query_start_loc_cpu),
@@ -66,10 +67,10 @@ def get_non_spec_causal_conv1d_host_args(attn_metadata) -> tuple[tuple[int, ...]
     )
 
 
-def get_non_spec_decode_causal_conv1d_host_args(attn_metadata) -> tuple[
-    tuple[int, ...], tuple[int, ...]]:
-    fallback_meta = _require_non_spec_prefill_fallback_meta(attn_metadata, "non_spec_decode_fallback_meta",
-                                                            "causal_conv1d")
+def get_non_spec_decode_causal_conv1d_host_args(attn_metadata) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    fallback_meta = _require_non_spec_prefill_fallback_meta(
+        attn_metadata, "non_spec_decode_fallback_meta", "causal_conv1d"
+    )
     causal_conv1d_meta = fallback_meta.causal_conv1d
     return (
         to_int64_tuple(causal_conv1d_meta.query_start_loc_cpu),
@@ -77,26 +78,25 @@ def get_non_spec_decode_causal_conv1d_host_args(attn_metadata) -> tuple[
     )
 
 
-def get_spec_causal_conv1d_host_args(attn_metadata) -> tuple[
-    tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-    fallback_meta = _require_non_spec_prefill_fallback_meta(attn_metadata, "spec_decode_fallback_meta",
-                                                            "spec_causal_conv1d")
+def get_spec_causal_conv1d_host_args(attn_metadata) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    fallback_meta = _require_non_spec_prefill_fallback_meta(
+        attn_metadata, "spec_decode_fallback_meta", "spec_causal_conv1d"
+    )
     causal_conv1d_meta = fallback_meta.spec_causal_conv1d
 
     return (
         to_int64_tuple(causal_conv1d_meta.query_start_loc_cpu),
         to_int64_tuple(causal_conv1d_meta.cache_indices_cpu),
-        to_int64_tuple(causal_conv1d_meta.num_accepted_tokens_cpu)
+        to_int64_tuple(causal_conv1d_meta.num_accepted_tokens_cpu),
     )
 
-
 def _pad_conv1d_host_args_to_capture(
-        qsl_host: tuple[int, ...],
-        cidx_host: tuple[int, ...],
-        num_accepted_host: tuple[int, ...] | tuple,
-        cap_x_dim0: int,
-        q_per_seq: int,
-        with_num_accepted: bool,
+    qsl_host: tuple[int, ...],
+    cidx_host: tuple[int, ...],
+    num_accepted_host: tuple[int, ...] | tuple,
+    cap_x_dim0: int,
+    q_per_seq: int,
+    with_num_accepted: bool,
 ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...] | tuple]:
     """Pad runtime host arguments with dummy requests at the end to align to capture-time x.shape[0].
 
@@ -126,15 +126,15 @@ def _pad_conv1d_host_args_to_capture(
 
 
 def update_conv1d_graph_params(
-        update_stream,
-        forward_context,
-        num_tokens,
-        vllm_config,
-        is_draft_model=False,
-        draft_attn_metadatas=None,
+    update_stream,
+    forward_context,
+    num_tokens,
+    vllm_config,
+    is_draft_model=False,
+    draft_attn_metadatas=None,
 ):
     """Update host-side parameters for conv1d."""
-    from vllm_ascend.compilation.acl_graph import get_graph_params, get_draft_graph_params
+    from vllm_ascend.compilation.acl_graph import get_draft_graph_params, get_graph_params
 
     graph_params = get_draft_graph_params() if is_draft_model else get_graph_params()
 
@@ -147,20 +147,34 @@ def update_conv1d_graph_params(
 
     with torch.npu.stream(update_stream):
         for param, handle, event in zip(
-                graph_params.conv1d_params[num_tokens],
-                graph_params.conv1d_handles[num_tokens],
-                graph_params.conv1d_events[num_tokens],
+            graph_params.conv1d_params[num_tokens],
+            graph_params.conv1d_handles[num_tokens],
+            graph_params.conv1d_events[num_tokens],
         ):
             # Unpack parameters captured during graph capture
-            (output, mixed_qkv, conv_weights_T, conv_state, bias, activation_num,
-             pad_slot_id, run_mode, branch, layer_prefix, _, _, _, q_per_seq) = param
+            (
+                output,
+                mixed_qkv,
+                conv_weights_T,
+                conv_state,
+                bias,
+                activation_num,
+                pad_slot_id,
+                run_mode,
+                branch,
+                layer_prefix,
+                _,
+                _,
+                _,
+                q_per_seq
+            ) = param
 
             new_query_start_loc = ()
             new_cache_indices = ()
             new_num_accepted = ()
 
             if run_mode == 1 and attn_metadata is not None:
-                # get gdn metadata by captured layer_prefix 
+                # get gdn metadata by captured layer_prefix
                 meta = attn_metadata
                 if isinstance(meta, dict):
                     meta = meta.get(layer_prefix, None)
@@ -170,18 +184,22 @@ def update_conv1d_graph_params(
                     continue
 
                 cap_x_dim0 = int(mixed_qkv.size(0))
-                if "spec" == branch:
+                if branch == "spec":
                     qsl_host, cidx_host, num_accepted_host = get_spec_causal_conv1d_host_args(meta)
                     new_query_start_loc, new_cache_indices, new_num_accepted = _pad_conv1d_host_args_to_capture(
-                        qsl_host, cidx_host, num_accepted_host,
+                        qsl_host,
+                        cidx_host,
+                        num_accepted_host,
                         cap_x_dim0=cap_x_dim0,
                         q_per_seq=q_per_seq,
                         with_num_accepted=True,
                     )
-                elif "non_spec_decode" == branch:
+                elif branch == "non_spec_decode":
                     non_sdq_host, non_sd_cidx_host = get_non_spec_decode_causal_conv1d_host_args(meta)
                     new_query_start_loc, new_cache_indices, _ = _pad_conv1d_host_args_to_capture(
-                        non_sdq_host, non_sd_cidx_host, (),
+                        non_sdq_host,
+                        non_sd_cidx_host,
+                        (),
                         cap_x_dim0=cap_x_dim0,
                         q_per_seq=q_per_seq,
                         with_num_accepted=False,
@@ -190,18 +208,18 @@ def update_conv1d_graph_params(
 
             torch.npu.graph_task_update_begin(update_stream, handle)
             torch.ops._C_ascend.npu_causal_conv1d_custom(
-                output,
-                mixed_qkv,
-                conv_weights_T,
-                conv_state=conv_state,
-                bias_opt=bias,
-                query_start_loc_opt=new_query_start_loc,
-                cache_indices_opt=new_cache_indices,
-                initial_state_mode_opt=(),
-                num_accepted_tokens_opt=new_num_accepted,
-                activation_mode=activation_num,
-                pad_slot_id=pad_slot_id,
-                run_mode=run_mode,
+                    output,
+                    mixed_qkv,
+                    conv_weights_T,
+                    conv_state=conv_state,
+                    bias_opt=bias,
+                    query_start_loc_opt=new_query_start_loc,
+                    cache_indices_opt=new_cache_indices,
+                    initial_state_mode_opt=(),
+                    num_accepted_tokens_opt=new_num_accepted,
+                    activation_mode=activation_num,
+                    pad_slot_id=pad_slot_id,
+                    run_mode=run_mode,
             )
             torch.npu.graph_task_update_end(update_stream)
             event.record(update_stream)
@@ -214,9 +232,9 @@ def get_non_spec_chunked_prefill_meta(attn_metadata):
 
 class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
     def forward(
-            self,
-            hidden_states: torch.Tensor,
-            output: torch.Tensor,
+        self,
+        hidden_states: torch.Tensor,
+        output: torch.Tensor,
     ):
         """
         Forward pass with three parts:
@@ -256,9 +274,9 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
         # Note: we should not use torch.empty here like other attention backends,
         # see discussions in https://github.com/vllm-project/vllm/pull/28182
         core_attn_out = torch.zeros(
-            (num_tokens, self.num_v_heads // self.tp_size, self.head_v_dim),
-            dtype=hidden_states.dtype,
-            device=hidden_states.device,
+                (num_tokens, self.num_v_heads // self.tp_size, self.head_v_dim),
+                dtype=hidden_states.dtype,
+                device=hidden_states.device,
         )
 
         torch.ops.vllm.gdn_attention_core(
@@ -283,11 +301,11 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
         output[:num_tokens], _ = self.out_proj(core_attn_out)
 
     def _forward_core(
-            self,
-            mixed_qkv: torch.Tensor,
-            b: torch.Tensor,
-            a: torch.Tensor,
-            core_attn_out: torch.Tensor,
+        self,
+        mixed_qkv: torch.Tensor,
+        b: torch.Tensor,
+        a: torch.Tensor,
+        core_attn_out: torch.Tensor,
     ):
         """
         Core attention computation (called by custom op).
@@ -336,11 +354,7 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
         if spec_sequence_masks is not None:
             conv_weights_T = conv_weights.transpose(0, 1)
             activation_num = 1 if self.activation else 0
-            (
-                spec_query_start_loc_opt,
-                spec_cache_indices_opt,
-                num_accepted_tokens_cpu
-            ) = get_spec_causal_conv1d_host_args(attn_metadata)
+            (spec_qsl_host, spec_ci_host, spec_nat_host) = get_spec_causal_conv1d_host_args(attn_metadata)
             # capturing branch for conv1d update
             if _EXTRA_CTX.capturing:
                 stream = torch_npu.npu.current_stream()
@@ -357,37 +371,39 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 # sequences than capture-time.
                 spec_q_per_seq = int(attn_metadata.spec_state_indices_tensor.size(-1))
                 # Store parameter references (use weak_ref for tensors, save host variables as tuples directly)
-                graph_params.conv1d_params[num_actual_tokens].append((
-                    weak_ref_tensors(output_spec),
-                    weak_ref_tensors(mixed_qkv_spec),
-                    weak_ref_tensors(conv_weights_T),
-                    weak_ref_tensors(self_kv_cache[0]),
-                    self.conv1d.bias,
-                    activation_num,
-                    PAD_SLOT_ID,
-                    1,  # run_mode
-                    "spec",
-                    self.prefix,
-                    spec_query_start_loc_opt,
-                    spec_cache_indices_opt,
-                    num_accepted_tokens_cpu,
-                    spec_q_per_seq
-                ))
+                graph_params.conv1d_params[num_actual_tokens].append(
+                    (
+
+                        weak_ref_tensors(output_spec),
+                        weak_ref_tensors(mixed_qkv_spec),
+                        weak_ref_tensors(conv_weights_T),
+                        weak_ref_tensors(self_kv_cache[0]),
+                        self.conv1d.bias,
+                        activation_num,
+                        PAD_SLOT_ID,
+                        1,  # run_mode
+                        "spec",
+                        self.prefix,
+                        spec_qsl_host,
+                        spec_ci_host,
+                        spec_nat_host,
+                        spec_q_per_seq
+                    ))
 
                 torch.npu.graph_task_group_begin(stream)
                 torch.ops._C_ascend.npu_causal_conv1d_custom(
-                    output_spec,
-                    mixed_qkv_spec,
-                    conv_weights_T,
-                    conv_state=self_kv_cache[0],
-                    bias_opt=self.conv1d.bias,
-                    query_start_loc_opt=spec_query_start_loc_opt,
-                    cache_indices_opt=spec_cache_indices_opt,
-                    initial_state_mode_opt=(),
-                    num_accepted_tokens_opt=num_accepted_tokens_cpu,
-                    activation_mode=activation_num,
-                    pad_slot_id=PAD_SLOT_ID,
-                    run_mode=1,
+                        output_spec,
+                        mixed_qkv_spec,
+                        conv_weights_T,
+                        conv_state=self_kv_cache[0],
+                        bias_opt=self.conv1d.bias,
+                        query_start_loc_opt=spec_qsl_host,
+                        cache_indices_opt=spec_ci_host,
+                        initial_state_mode_opt=(),
+                        num_accepted_tokens_opt=spec_nat_host,
+                        activation_mode=activation_num,
+                        pad_slot_id=PAD_SLOT_ID,
+                        run_mode=1,
                 )
                 handle = torch.npu.graph_task_group_end(stream)
                 graph_params.conv1d_handles[num_actual_tokens].append(handle)
@@ -396,18 +412,18 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 # for enforce eager
                 output_spec = torch.empty_like(mixed_qkv_spec)
                 torch.ops._C_ascend.npu_causal_conv1d_custom(
-                    output_spec,
-                    mixed_qkv_spec,
-                    conv_weights_T,
-                    conv_state=self_kv_cache[0],
-                    bias_opt=self.conv1d.bias,
-                    query_start_loc_opt=spec_query_start_loc_opt,
-                    cache_indices_opt=spec_cache_indices_opt,
-                    initial_state_mode_opt=(),
-                    num_accepted_tokens_opt=num_accepted_tokens_cpu,
-                    activation_mode=activation_num,
-                    pad_slot_id=PAD_SLOT_ID,
-                    run_mode=1,
+                        output_spec,
+                        mixed_qkv_spec,
+                        conv_weights_T,
+                        conv_state=self_kv_cache[0],
+                        bias_opt=self.conv1d.bias,
+                        query_start_loc_opt=spec_qsl_host,
+                        cache_indices_opt=spec_ci_host,
+                        initial_state_mode_opt=(),
+                        num_accepted_tokens_opt=spec_nat_host,
+                        activation_mode=activation_num,
+                        pad_slot_id=PAD_SLOT_ID,
+                        run_mode=1,
                 )
                 mixed_qkv_spec = output_spec
 
@@ -423,18 +439,18 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 ) = get_non_spec_causal_conv1d_host_args(attn_metadata)
                 mixed_qkv_non_spec_output = torch.empty_like(mixed_qkv_non_spec)
                 torch.ops._C_ascend.npu_causal_conv1d_custom(
-                    mixed_qkv_non_spec_output,
-                    mixed_qkv_non_spec,
-                    conv_weights_T,
-                    conv_state=self_kv_cache[0],
-                    bias_opt=self.conv1d.bias,
-                    query_start_loc_opt=query_start_loc_opt,
-                    cache_indices_opt=cache_indices_opt,
-                    initial_state_mode_opt=initial_state_mode_opt,
-                    num_accepted_tokens_opt=[],
-                    activation_mode=activation_num,
-                    pad_slot_id=PAD_SLOT_ID,
-                    run_mode=0,
+                        mixed_qkv_non_spec_output,
+                        mixed_qkv_non_spec,
+                        conv_weights_T,
+                        conv_state=self_kv_cache[0],
+                        bias_opt=self.conv1d.bias,
+                        query_start_loc_opt=query_start_loc_opt,
+                        cache_indices_opt=cache_indices_opt,
+                        initial_state_mode_opt=initial_state_mode_opt,
+                        num_accepted_tokens_opt=[],
+                        activation_mode=activation_num,
+                        pad_slot_id=PAD_SLOT_ID,
+                        run_mode=0,
                 )
                 mixed_qkv_non_spec = mixed_qkv_non_spec_output
         elif attn_metadata.num_decodes > 0:
@@ -454,37 +470,39 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 # non_spec_decode has 1 token per request; pad dummy requests with stride=1 during update.
                 non_spec_q_per_seq = 1
                 # Store parameter references
-                graph_params.conv1d_params[num_actual_tokens].append((
-                    weak_ref_tensors(output_non_spec),
-                    weak_ref_tensors(mixed_qkv_non_spec),
-                    weak_ref_tensors(conv_weights_T),
-                    weak_ref_tensors(self_kv_cache[0]),
-                    self.conv1d.bias,
-                    activation_num,
-                    PAD_SLOT_ID,
-                    1,  # run_mode
-                    "non_spec_decode",
-                    self.prefix,
-                    non_spec_qsl_host,
-                    non_spec_ci_host,
-                    [],
-                    non_spec_q_per_seq
-                ))
+                graph_params.conv1d_params[num_actual_tokens].append(
+                    (
+                        weak_ref_tensors(output_non_spec),
+                        weak_ref_tensors(mixed_qkv_non_spec),
+                        weak_ref_tensors(conv_weights_T),
+                        weak_ref_tensors(self_kv_cache[0]),
+                        self.conv1d.bias,
+                        activation_num,
+                        PAD_SLOT_ID,
+                        1,  # run_mode
+                        "non_spec_decode",
+                        self.prefix,
+                        non_spec_qsl_host,
+                        non_spec_ci_host,
+                        [],
+                        non_spec_q_per_seq
+                    )
+                )
 
                 torch.npu.graph_task_group_begin(stream)
                 torch.ops._C_ascend.npu_causal_conv1d_custom(
-                    output_non_spec,
-                    mixed_qkv_non_spec,
-                    conv_weights_T,
-                    conv_state=self_kv_cache[0],
-                    bias_opt=self.conv1d.bias,
-                    query_start_loc_opt=non_spec_qsl_host,
-                    cache_indices_opt=non_spec_ci_host,
-                    initial_state_mode_opt=(),
-                    num_accepted_tokens_opt=[],
-                    activation_mode=activation_num,
-                    pad_slot_id=PAD_SLOT_ID,
-                    run_mode=1,
+                        output_non_spec,
+                        mixed_qkv_non_spec,
+                        conv_weights_T,
+                        conv_state=self_kv_cache[0],
+                        bias_opt=self.conv1d.bias,
+                        query_start_loc_opt=non_spec_qsl_host,
+                        cache_indices_opt=non_spec_ci_host,
+                        initial_state_mode_opt=(),
+                        num_accepted_tokens_opt=[],
+                        activation_mode=activation_num,
+                        pad_slot_id=PAD_SLOT_ID,
+                        run_mode=1,
                 )
                 handle = torch.npu.graph_task_group_end(stream)
                 graph_params.conv1d_handles[num_actual_tokens].append(handle)
@@ -493,18 +511,18 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 output_non_spec = torch.empty_like(mixed_qkv_non_spec)
                 has_initial_state = (non_spec_state_indices_tensor != PAD_SLOT_ID).to(torch.int32)
                 torch.ops._C_ascend.npu_causal_conv1d_custom(
-                    output_non_spec,
-                    mixed_qkv_non_spec,
-                    conv_weights_T,
-                    conv_state=self_kv_cache[0],
-                    bias_opt=self.conv1d.bias,
-                    query_start_loc_opt=to_int64_tuple(non_spec_query_start_loc[:num_actual_tokens + 1]),
-                    cache_indices_opt=to_int64_tuple(non_spec_state_indices_tensor[:num_actual_tokens]),
-                    initial_state_mode_opt=to_int64_tuple(has_initial_state),
-                    num_accepted_tokens_opt=[],
-                    activation_mode=activation_num,
-                    pad_slot_id=PAD_SLOT_ID,
-                    run_mode=1,
+                        output_non_spec,
+                        mixed_qkv_non_spec,
+                        conv_weights_T,
+                        conv_state=self_kv_cache[0],
+                        bias_opt=self.conv1d.bias,
+                        query_start_loc_opt=to_int64_tuple(non_spec_query_start_loc[: num_actual_tokens + 1]),
+                        cache_indices_opt=to_int64_tuple(non_spec_state_indices_tensor[:num_actual_tokens]),
+                        initial_state_mode_opt=to_int64_tuple(has_initial_state),
+                        num_accepted_tokens_opt=[],
+                        activation_mode=activation_num,
+                        pad_slot_id=PAD_SLOT_ID,
+                        run_mode=1,
                 )
                 mixed_qkv_non_spec = output_non_spec
         else:
