@@ -28,7 +28,7 @@ from vllm_ascend.utils import is_310p
 _GDN_CHUNK_SIZE = 64
 # Keep this aligned with solve_tril.LARGE_BLOCK_T in ops/triton/fla/solve_tril.py.
 _GDN_SOLVE_TRIL_LARGE_BLOCK_SIZE = 608 * 2
-_GDN_CUMSUM_WORKING_SET = 2**18
+_GDN_CUMSUM_WORKING_SET = 2 ** 18
 
 _IS_PATCHED = False
 _ORIGINAL_BUILD = gdn_attn.GDNAttentionMetadataBuilder.build
@@ -52,6 +52,7 @@ class GDNCausalConv1dHostMetadata:
     cache_indices_cpu: torch.Tensor
     has_initial_state_cpu: torch.Tensor
     _buffer_slot: object | None = None
+
 
 @dataclass
 class GDNSpecCausalConv1dHostMetadata:
@@ -133,8 +134,8 @@ def _fill_chunk_indices_cpu(out: torch.Tensor, chunk_counts: torch.Tensor) -> in
             continue
         # `prepare_chunk_indices` compacts away zero-length sequences, so the
         # sequence index here must follow the same compact numbering.
-        out[cursor : cursor + num_chunks, 0].fill_(compact_seq_idx)
-        out[cursor : cursor + num_chunks, 1] = torch.arange(
+        out[cursor: cursor + num_chunks, 0].fill_(compact_seq_idx)
+        out[cursor: cursor + num_chunks, 1] = torch.arange(
             num_chunks,
             dtype=out.dtype,
         )
@@ -146,7 +147,7 @@ def _fill_chunk_indices_cpu(out: torch.Tensor, chunk_counts: torch.Tensor) -> in
 def _fill_chunk_offsets_cpu(out: torch.Tensor, chunk_counts: torch.Tensor) -> int:
     out[0] = 0
     if chunk_counts.numel() > 0:
-        torch.cumsum(chunk_counts, dim=0, out=out[1 : chunk_counts.numel() + 1])
+        torch.cumsum(chunk_counts, dim=0, out=out[1: chunk_counts.numel() + 1])
     return chunk_counts.numel() + 1
 
 
@@ -156,7 +157,7 @@ def _fill_update_chunk_offsets_cpu(out: torch.Tensor, chunk_counts: torch.Tensor
         torch.cumsum(
             chunk_counts + 1,
             dim=0,
-            out=out[1 : chunk_counts.numel() + 1],
+            out=out[1: chunk_counts.numel() + 1],
         )
     return chunk_counts.numel() + 1
 
@@ -253,8 +254,8 @@ def _allocate_chunk_meta_cpu_tensors(shape_info: _GDNChunkMetaSizeInfo) -> dict[
 
 
 def _slice_chunk_meta_slot_tensors(
-    slot: _GDNChunkedPrefillBufferSlot,
-    shape_info: _GDNChunkMetaSizeInfo,
+        slot: _GDNChunkedPrefillBufferSlot,
+        shape_info: _GDNChunkMetaSizeInfo,
 ) -> dict[str, torch.Tensor]:
     return {
         "chunk_indices_chunk64": slot.chunk_indices_chunk64[: shape_info.num_chunk_indices_chunk64],
@@ -267,8 +268,8 @@ def _slice_chunk_meta_slot_tensors(
 
 
 def _fill_chunk_meta_cpu_tensors(
-    tensors: dict[str, torch.Tensor],
-    shape_info: _GDNChunkMetaShapeInfo,
+        tensors: dict[str, torch.Tensor],
+        shape_info: _GDNChunkMetaShapeInfo,
 ) -> None:
     _fill_chunk_indices_cpu(
         tensors["chunk_indices_chunk64"],
@@ -297,9 +298,9 @@ def _fill_chunk_meta_cpu_tensors(
 
 
 def _fill_chunk_meta_device_tensors(
-    builder,
-    cu_seqlens: torch.Tensor,
-    tensors: dict[str, torch.Tensor],
+        builder,
+        cu_seqlens: torch.Tensor,
+        tensors: dict[str, torch.Tensor],
 ) -> None:
     seq_lens = None
     validate_inputs = True
@@ -336,10 +337,10 @@ def _fill_chunk_meta_device_tensors(
 
 
 def _build_chunked_prefill_metadata(
-    builder,
-    tensors: dict[str, torch.Tensor],
-    *,
-    slot: _GDNChunkedPrefillBufferSlot | None = None,
+        builder,
+        tensors: dict[str, torch.Tensor],
+        *,
+        slot: _GDNChunkedPrefillBufferSlot | None = None,
 ) -> GDNChunkedPrefillMetadata:
     return GDNChunkedPrefillMetadata(
         chunk_indices_chunk64=tensors["chunk_indices_chunk64"],
@@ -417,18 +418,18 @@ def _ensure_chunk_meta_state(builder, device: torch.device) -> None:
 
 def _build_spec_sequence_masks_cpu(builder, num_decode_draft_tokens_cpu: torch.Tensor | None) -> torch.Tensor | None:
     if (
-        not getattr(builder, "use_spec_decode", False)
-        or num_decode_draft_tokens_cpu is None
-        or num_decode_draft_tokens_cpu[num_decode_draft_tokens_cpu >= 0].sum().item() == 0
+            not getattr(builder, "use_spec_decode", False)
+            or num_decode_draft_tokens_cpu is None
+            or num_decode_draft_tokens_cpu[num_decode_draft_tokens_cpu >= 0].sum().item() == 0
     ):
         return None
     return num_decode_draft_tokens_cpu >= 0
 
 
 def _build_non_spec_query_start_loc_cpu(
-    builder,
-    common_attn_metadata,
-    num_decode_draft_tokens_cpu: torch.Tensor | None,
+        builder,
+        common_attn_metadata,
+        num_decode_draft_tokens_cpu: torch.Tensor | None,
 ) -> torch.Tensor | None:
     query_start_loc_cpu = common_attn_metadata.query_start_loc_cpu
     spec_sequence_masks_cpu = _build_spec_sequence_masks_cpu(builder, num_decode_draft_tokens_cpu)
@@ -475,8 +476,8 @@ def _build_spec_query_start_loc_cpu(
 
 
 def _allocate_causal_conv1d_host_slot(
-    builder,
-    device: torch.device,
+        builder,
+        device: torch.device,
 ) -> _GDNCausalConv1dHostBufferSlot:
     max_num_seqs = builder.vllm_config.scheduler_config.max_num_seqs
     return _GDNCausalConv1dHostBufferSlot(
@@ -560,8 +561,8 @@ def _acquire_spec_causal_conv1d_host_slot(builder) -> _GDNSpecCausalConv1dHostBu
 
 
 def _copy_to_pinned_cpu(
-    tensor: torch.Tensor,
-    pinned_buffer: torch.Tensor | None,
+        tensor: torch.Tensor,
+        pinned_buffer: torch.Tensor | None,
 ) -> torch.Tensor:
     if tensor.device.type == "cpu":
         return tensor
@@ -584,9 +585,9 @@ def _copy_to_pinned_cpu(
 
 
 def _build_non_spec_causal_conv1d_host_meta(
-    builder,
-    attn_metadata,
-    non_spec_query_start_loc_cpu: torch.Tensor,
+        builder,
+        attn_metadata,
+        non_spec_query_start_loc_cpu: torch.Tensor,
 ) -> GDNCausalConv1dHostMetadata:
     assert attn_metadata.num_prefills > 0
     if attn_metadata.non_spec_state_indices_tensor is None:
@@ -598,8 +599,8 @@ def _build_non_spec_causal_conv1d_host_meta(
 
     slot = None
     if (
-        attn_metadata.non_spec_state_indices_tensor.device.type != "cpu"
-        or attn_metadata.has_initial_state.device.type != "cpu"
+            attn_metadata.non_spec_state_indices_tensor.device.type != "cpu"
+            or attn_metadata.has_initial_state.device.type != "cpu"
     ):
         slot = _acquire_causal_conv1d_host_slot(builder)
 
@@ -689,9 +690,9 @@ def _build_non_spec_chunked_prefill_meta_cpu(builder, cu_seqlens_cpu: torch.Tens
 
 
 def _build_non_spec_chunked_prefill_meta(
-    builder,
-    cu_seqlens_cpu: torch.Tensor,
-    cu_seqlens: torch.Tensor,
+        builder,
+        cu_seqlens_cpu: torch.Tensor,
+        cu_seqlens: torch.Tensor,
 ) -> GDNChunkedPrefillMetadata:
     device = builder._ascend_gdn_chunk_meta_device
     if device.type == "cpu":
@@ -708,12 +709,12 @@ def _build_non_spec_chunked_prefill_meta(
 
 
 def _patched_build(
-    self,
-    common_prefix_len: int,
-    common_attn_metadata,
-    num_accepted_tokens: torch.Tensor | None = None,
-    num_decode_draft_tokens_cpu: torch.Tensor | None = None,
-    fast_build: bool = False,
+        self,
+        common_prefix_len: int,
+        common_attn_metadata,
+        num_accepted_tokens: torch.Tensor | None = None,
+        num_decode_draft_tokens_cpu: torch.Tensor | None = None,
+        fast_build: bool = False,
 ):
     attn_metadata = _ORIGINAL_BUILD(
         self,
@@ -775,10 +776,10 @@ def _patched_build_prefill(
 
 
 def _init_reorder_batch_threshold(
-    self,
-    reorder_batch_threshold: int | None = 1,
-    supports_spec_as_decode: bool = False,
-    supports_dcp_with_varlen: bool = False,
+        self,
+        reorder_batch_threshold: int | None = 1,
+        supports_spec_as_decode: bool = False,
+        supports_dcp_with_varlen: bool = False,
 ) -> None:
     _ORIGINAL_INIT_THRESHOLD(
         self,
@@ -789,10 +790,10 @@ def _init_reorder_batch_threshold(
     if self.reorder_batch_threshold != 1:
         speculative_config = self.vllm_config.speculative_config
         if (
-            speculative_config is not None
-            and speculative_config.num_speculative_tokens is not None
-            and hasattr(speculative_config, "method")
-            and speculative_config.method == "dflash"
+                speculative_config is not None
+                and speculative_config.num_speculative_tokens is not None
+                and hasattr(speculative_config, "method")
+                and speculative_config.method == "dflash"
         ):
             self.reorder_batch_threshold = 1 + speculative_config.num_speculative_tokens
 
