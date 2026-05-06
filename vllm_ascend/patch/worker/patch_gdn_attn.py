@@ -53,6 +53,7 @@ class GDNCausalConv1dHostMetadata:
     has_initial_state_cpu: torch.Tensor
     _buffer_slot: object | None = None
 
+
 @dataclass
 class GDNSpecCausalConv1dHostMetadata:
     query_start_loc_cpu: torch.Tensor

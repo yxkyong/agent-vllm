@@ -90,6 +90,7 @@ def get_spec_causal_conv1d_host_args(attn_metadata) -> tuple[tuple[int, ...], tu
         to_int64_tuple(causal_conv1d_meta.num_accepted_tokens_cpu),
     )
 
+
 def _pad_conv1d_host_args_to_capture(
     qsl_host: tuple[int, ...],
     cidx_host: tuple[int, ...],
@@ -373,7 +374,6 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                 # Store parameter references (use weak_ref for tensors, save host variables as tuples directly)
                 graph_params.conv1d_params[num_actual_tokens].append(
                     (
-
                         weak_ref_tensors(output_spec),
                         weak_ref_tensors(mixed_qkv_spec),
                         weak_ref_tensors(conv_weights_T),
