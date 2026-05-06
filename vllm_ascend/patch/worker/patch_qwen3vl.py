@@ -35,8 +35,7 @@ def tensor_parallel_wrap(func):
 
 def forward_with_split_qkv_rmsnorm_mrope(self, positions: torch.Tensor, hidden_states: torch.Tensor):
     qkv, _ = self.qkv_proj(hidden_states)
-    support_fused_mrope_op = (not is_310p()) and hasattr(torch.ops.vllm, "triton_split_qkv_rmsnorm_mrope")
-    if isinstance(self.rotary_emb, AscendMRotaryEmbedding) and support_fused_mrope_op:
+    if isinstance(self.rotary_emb, AscendMRotaryEmbedding):
         cos_sin = self.rotary_emb.cos_sin_cache[positions]
         if cos_sin.device != qkv.device:
             cos_sin = cos_sin.to(qkv.device)
