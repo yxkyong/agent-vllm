@@ -486,7 +486,7 @@ class AscendGatedDeltaNetAttention(GatedDeltaNetAttention):
                         non_spec_qsl_host,
                         non_spec_ci_host,
                         [],
-                        non_spec_q_per_seq
+                        non_spec_q_per_seq,
                     )
                 )
 
