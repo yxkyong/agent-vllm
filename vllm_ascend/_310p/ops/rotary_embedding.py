@@ -123,7 +123,10 @@ def set_mrope_apply_rotary_slices(
 
 def prepare_mrope_cos_sin_slices_from_runner(runner: Any, positions: torch.Tensor) -> None:
     """Resolve MRoPE embedding from the runner and populate `_mrope_cos_slice` / `_mrope_sin_slice`."""
-    emb = next(module for module in runner.model.modules() if isinstance(module, AscendMRotaryEmbedding310))
+    emb = getattr(runner, "_mrope_embedding", None)
+    if emb is None:
+        emb = next(module for module in runner.model.modules() if isinstance(module, AscendMRotaryEmbedding310))
+        runner._mrope_embedding = emb
     set_mrope_apply_rotary_slices(
         emb.cos_sin_cache,
         positions,
