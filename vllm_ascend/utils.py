@@ -312,22 +312,24 @@ def enable_custom_op():
 
 def find_hccl_library() -> str:
     """
-    We either use the library file specified by the `HCCL_SO_PATH`
-    environment variable, or we find the library file brought by PyTorch.
+    We either use the library file specified by the `hccl_so_path`
+    configuration, or we find the library file brought by PyTorch.
     After importing `torch`, `libhccl.so` can be
     found by `ctypes` automatically.
     """
-    so_file = envs_ascend.HCCL_SO_PATH
+    logger.info("[PATCH_VERIFY] find_hccl_library called, reading from Config")
+    config = get_ascend_config()
+    so_file = config.hccl_so_path
 
     # manually load the hccl library
     if so_file:
-        logger.info("Found hccl from environment variable HCCL_SO_PATH=%s", so_file)
+        logger.info("[PATCH_VERIFY] Found hccl from Config hccl_so_path=%s", so_file)
     else:
         if torch.version.cann is not None:
             so_file = "libhccl.so"
         else:
             raise ValueError("HCCL only supports Ascend NPU backends.")
-        logger.info("Found hccl from library %s", so_file)
+        logger.info("[PATCH_VERIFY] Found hccl from library %s (no custom path)", so_file)
     return so_file
 
 
@@ -404,19 +406,23 @@ def adapt_patch(is_global_patch: bool = False):
 
 @functools.cache
 def vllm_version_is(target_vllm_version: str):
-    if envs_ascend.VLLM_VERSION is not None:
-        vllm_version = envs_ascend.VLLM_VERSION
+    # VLLM_VERSION env var is removed. Use AscendConfig.vllm_version or vllm.__version__.
+    config_version = get_ascend_config().vllm_version
+    if config_version is not None:
+        vllm_version = config_version
+        print(f"[PATCH_VERIFY] vllm_version_is: from Config = {vllm_version}")
     else:
         import vllm
-
         vllm_version = vllm.__version__
+        print(f"[PATCH_VERIFY] vllm_version_is: auto-detected = {vllm_version}")
     try:
         return Version(vllm_version) == Version(target_vllm_version)
     except InvalidVersion:
         raise ValueError(
             f"Invalid vllm version {vllm_version} found. A dev version of vllm "
-            "is installed probably. Set the environment variable VLLM_VERSION "
-            "to control it by hand. And please make sure the value follows the "
+            "is installed probably. Use --additional-config "
+            "'{\"vllm_version\": \"x.y.z\"}' to override. "
+            "And please make sure the value follows the "
             "format of x.y.z."
         )
 
@@ -803,16 +809,13 @@ def enable_sp(vllm_config=None, enable_shared_expert_dp: bool = False) -> bool:
             from vllm.config import get_current_vllm_config
 
             vllm_config = get_current_vllm_config()
-        _ENABLE_SP = (
-            envs_ascend.VLLM_ASCEND_ENABLE_FLASHCOMM1
-            # Flash comm 1 should be enabled by env VLLM_ASCEND_ENABLE_FLASHCOMM1
-            # We retain the env VLLM_ASCEND_ENABLE_FLASHCOMM here for backward compatibility.
-            or bool(int(os.getenv("VLLM_ASCEND_ENABLE_FLASHCOMM", "0")))
-        )
+        _ENABLE_SP = get_ascend_config().enable_flashcomm1
+        print(f"[PATCH_VERIFY] enable_sp: from Config = {_ENABLE_SP}")
 
         if not _ENABLE_SP and enable_shared_expert_dp:
             _ENABLE_SP = True
             logger.info("shared_expert_dp requires enable_sp = True. has set enable_sp to True")
+            print(f"[PATCH_VERIFY] enable_sp: auto-enabled for shared_expert_dp")
 
     return _ENABLE_SP
 
@@ -1107,7 +1110,9 @@ def has_layer_idx(model_instance: torch.nn.Module) -> bool:
 
 
 def flashcomm2_enable() -> bool:
-    return envs_ascend.VLLM_ASCEND_FLASHCOMM2_PARALLEL_SIZE > 0
+    config_val = get_ascend_config().enable_flashcomm2_parallel_size
+    print(f"[PATCH_VERIFY] flashcomm2_enable: from Config = {config_val}")
+    return config_val > 0
 
 
 def o_shard_enable() -> bool:
@@ -1118,10 +1123,12 @@ def o_shard_enable() -> bool:
 
 
 def get_flashcomm2_config_and_validate(ascend_config, vllm_config):
-    flashcomm2_oproj_tp_size = envs_ascend.VLLM_ASCEND_FLASHCOMM2_PARALLEL_SIZE
+    flashcomm2_oproj_tp_size = ascend_config.enable_flashcomm2_parallel_size
+    print(f"[PATCH_VERIFY] get_flashcomm2_config_and_validate: flashcomm2_parallel_size = {flashcomm2_oproj_tp_size}")
     global_tp_size = vllm_config.parallel_config.tensor_parallel_size
 
-    if not flashcomm2_enable():
+    # Use ascend_config parameter instead of flashcomm2_enable() to avoid uninitialized config
+    if ascend_config.enable_flashcomm2_parallel_size <= 0:
         return 0
 
     logger.info("Enable FLASHCOMM2 with flashcomm2_oproj_tensor_parallel_size = %s", flashcomm2_oproj_tp_size)
@@ -1135,7 +1142,8 @@ def get_flashcomm2_config_and_validate(ascend_config, vllm_config):
                 "FLASHCOMM2 only supports 'o_proj' as the sole layer sharding configuration! "
                 f"Found invalid layer_sharding: {layer_sharding}"
             )
-    if not envs_ascend.VLLM_ASCEND_ENABLE_FLASHCOMM1:
+    if not get_ascend_config().enable_flashcomm1:
+        print(f"[PATCH_VERIFY] get_flashcomm2_config: enable_flashcomm1 = {get_ascend_config().enable_flashcomm1}")
         logger.warning_once(
             "It is recommended to enable FLASHCOMM1 simultaneously when starting FLASHCOMM2 for optimal performance."
         )
