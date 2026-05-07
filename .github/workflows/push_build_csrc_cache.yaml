@@ -125,8 +125,3 @@ jobs:
             uv pip install -r requirements-dev.txt
             uv pip install -v -e .
           fi
-
-      - name: Uninstall triton-ascend on 310P
-        if: matrix.platform == '310p'
-        run: |
-          uv pip uninstall -y triton-ascend triton || true
