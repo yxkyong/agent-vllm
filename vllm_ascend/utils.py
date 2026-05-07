@@ -402,16 +402,33 @@ def adapt_patch(is_global_patch: bool = False):
         from vllm_ascend.patch import worker  # noqa: F401
 
 
+def _get_vllm_version():
+    if envs_ascend.VLLM_VERSION is not None:
+        return envs_ascend.VLLM_VERSION
+    import vllm
+
+    return vllm.__version__
+
+
 @functools.cache
 def vllm_version_is(target_vllm_version: str):
-    if envs_ascend.VLLM_VERSION is not None:
-        vllm_version = envs_ascend.VLLM_VERSION
-    else:
-        import vllm
-
-        vllm_version = vllm.__version__
+    vllm_version = _get_vllm_version()
     try:
         return Version(vllm_version) == Version(target_vllm_version)
+    except InvalidVersion:
+        raise ValueError(
+            f"Invalid vllm version {vllm_version} found. A dev version of vllm "
+            "is installed probably. Set the environment variable VLLM_VERSION "
+            "to control it by hand. And please make sure the value follows the "
+            "format of x.y.z."
+        )
+
+
+@functools.cache
+def vllm_version_lt(target_vllm_version: str):
+    vllm_version = _get_vllm_version()
+    try:
+        return Version(vllm_version) < Version(target_vllm_version)
     except InvalidVersion:
         raise ValueError(
             f"Invalid vllm version {vllm_version} found. A dev version of vllm "
