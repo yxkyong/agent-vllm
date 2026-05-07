@@ -140,5 +140,8 @@ class AscendMLAAttentionSpec(MLAAttentionSpec):
         )
 
 
+AscendMLAAttentionSpec.__module__ = MLAAttentionSpec.__module__
+AscendMLAAttentionSpec.__qualname__ = MLAAttentionSpec.__qualname__
+
 vllm.v1.kv_cache_interface.MLAAttentionSpec = AscendMLAAttentionSpec
 vllm.model_executor.layers.attention.mla_attention.MLAAttentionSpec = AscendMLAAttentionSpec
